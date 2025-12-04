@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SEO Meta Checker</title>
+<style>
+    body { font-family: Arial, sans-serif; margin: 40px; }
+    textarea { width: 100%; height: 150px; }
+    button { padding: 10px 20px; font-size: 16px; margin-bottom: 20px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+    th { background-color: #f4f4f4; }
+    .ok { color: green; }
+    .bad { color: red; }
+    .warn { color: orange; }
+</style>
+</head>
+<body>
+
+<h2>SEO Meta Checker (Table Output)</h2>
+
+<p>Enter one URL per line:</p>
+
+<textarea id="urls"></textarea><br>
+<button onclick="checkUrls()">Check Meta Tags</button>
+
+<table id="results">
+    <thead>
+        <tr>
+            <th>URL</th>
+            <th>Title</th>
+            <th>Title Status</th>
+            <th>Description</th>
+            <th>Description Status</th>
+            <th>Image Status</th>
+        </tr>
+    </thead>
+    <tbody></tbody>
+</table>
+
+<script>
+async function fetchHTML(url) {
+    const proxyUrl = `https://corsproxy.io/?${encodeURIComponent(url)}`;
+    const response = await fetch(proxyUrl);
+    if (!response.ok) throw new Error("Fetch failed");
+    return await response.text();
+}
+
+function checkLength(text, min, max) {
+    if (!text) return { status: "bad", message: "Missing" };
+    const len = text.length;
+    if (len >= min && len <= max) return { status: "ok", message: `Length OK (${len})` };
+    return { status: "warn", message: `Length ${len} (outside ${min}-${max})` };
+}
+
+async function checkUrls() {
+    const tbody = document.querySelector("#results tbody");
+    tbody.innerHTML = ""; // clear previous results
+
+    const urls = document.getElementById('urls')
+        .value
+        .split('\n')
+        .map(u => u.trim())
+        .filter(u => u);
+
+    for (const url of urls) {
+        let title = "", description = "", ogImage = "";
+        let titleCheck, descCheck;
+
+        try {
+            const html = await fetchHTML(url);
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(html, "text/html");
+
+            title = doc.querySelector("title")?.textContent.trim() || "";
+            description = doc.querySelector('meta[name="description"]')?.content?.trim() || "";
+            ogImage =
+                doc.querySelector('meta[property="og:image"]')?.content ||
+                doc.querySelector('meta[name="twitter:image"]')?.content ||
+                "";
+
+            titleCheck = checkLength(title, 50, 60);
+            descCheck = checkLength(description, 110, 160);
+
+        } catch (err) {
+            title = description = "";
+            ogImage = "";
+            titleCheck = descCheck = { status: "bad", message: "Failed to fetch" };
+        }
+
+        const row = document.createElement("tr");
+        row.innerHTML = `
+            <td>${url}</td>
+            <td>${title || "Missing"}</td>
+            <td class="${titleCheck.status}">${titleCheck.message}</td>
+            <td>${description || "Missing"}</td>
+            <td class="${descCheck.status}">${descCheck.message}</td>
+            <td class="${ogImage ? "ok" : "bad"}">${ogImage ? "Found" : "Missing"}</td>
+        `;
+        tbody.appendChild(row);
+    }
+}
+</script>
+
+</body>
+</html>
